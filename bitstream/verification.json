@@ -1,0 +1,17 @@
+{
+  "target": "Nexys A7-100T",
+  "part": "xc7a100tcsg324-1",
+  "bitstreamId": "0x03631093",
+  "sha256": "03a03ddf5d3fc4bf109ee511061267f0fee5e866e90ad60b9c0c73d28e074a0d",
+  "bytes": 3825891,
+  "timingMhz": 105.49,
+  "requiredMhz": 100,
+  "ps2ClockPin": "F4",
+  "ps2DataPin": "B2",
+  "simulationsPassed": [
+    "core",
+    "vga",
+    "keyboard"
+  ],
+  "programmed": true
+}
