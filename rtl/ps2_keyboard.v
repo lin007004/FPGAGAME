@@ -6,6 +6,8 @@ module ps2_keyboard #(
     input wire clk, reset,
     input wire ps2_clk, ps2_data,
     output wire [3:0] direction,
+    output wire [3:0] aim,
+    output reg [2:0] choice_press,
     output wire fire, escape,
     output reg action_press
 );
@@ -23,11 +25,12 @@ module ps2_keyboard #(
     reg [$clog2(INTERBIT_CYCLES+1)-1:0] receive_timeout;
     reg [$clog2(PREFIX_CYCLES+1)-1:0] prefix_timeout;
     reg extended_code, release_code;
-    reg [10:0] keys;
-    reg [3:0] key_index;
+    reg [17:0] keys;
+    reg [4:0] key_index;
 
     // Keep aliases independent so releasing one does not release the other.
     assign direction = keys[3:0] | keys[7:4];
+    assign aim = keys[14:11];
     assign fire = keys[8];
     assign escape = keys[10];
 
@@ -44,7 +47,14 @@ module ps2_keyboard #(
             9'h029: key_index = 8; // Space
             9'h05a, 9'h15a: key_index = 9; // Enter
             9'h076: key_index = 10; // Escape
-            default: key_index = 15;
+            9'h04b: key_index = 11; // L
+            9'h03b: key_index = 12; // J
+            9'h042: key_index = 13; // K
+            9'h043: key_index = 14; // I
+            9'h016: key_index = 15; // 1
+            9'h01e: key_index = 16; // 2
+            9'h026: key_index = 17; // 3
+            default: key_index = 31;
         endcase
     end
 
@@ -52,6 +62,7 @@ module ps2_keyboard #(
         clock_sync <= {clock_sync[0],ps2_clk};
         data_sync <= {data_sync[0],ps2_data};
         action_press <= 0;
+        choice_press <= 0;
 
         if (reset) begin
             clock_history <= 8'hff;
@@ -108,10 +119,17 @@ module ps2_keyboard #(
                         prefix_timeout <= 0;
                         if (scan_code == 8'haa) begin
                             keys <= 0; // A newly attached keyboard completed its self-test.
-                        end else if (key_index <= 10) begin
+                        end else if (key_index <= 17) begin
                             keys[key_index] <= !release_code;
                             action_press <= !release_code && !keys[key_index] &&
                                             (key_index == 8 || key_index == 9);
+                            if (!release_code && !keys[key_index])
+                                case (key_index)
+                                    15: choice_press <= 3'b001;
+                                    16: choice_press <= 3'b010;
+                                    17: choice_press <= 3'b100;
+                                    default: choice_press <= 0;
+                                endcase
                         end
                     end
                 end

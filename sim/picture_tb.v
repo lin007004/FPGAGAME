@@ -2,22 +2,37 @@
 module picture_tb;
     reg clk=0;
     reg [8:0] x=0,y=0;
-    reg [1:0] mode=0;
+    reg [2:0] mode=0;
+    reg [2:0] pose=0;
+    reg [9:0] player_x=320,player_y=224;
     wire [11:0] rgb;
     always #5 clk=~clk;
     riot_display display(
-        .clk(clk),.x(x),.y(y),.visible(1'b1),.hs(1'b0),.vs(1'b0),
-        .mode(mode),.facing(2'd0),.player_x(9'd200),.player_y(9'd169),
+        .clk(clk),.screen_x(x),.screen_y(y),.visible(1'b1),.hs(1'b0),.vs(1'b0),
+        .mode(mode),.facing(3'd4),.player_x(player_x),.player_y(player_y),.player_pose(pose),
         .hearts(3'd4),.seconds_tens(4'd2),.seconds_ones(4'd7),
         .score_tens(4'd0),.score_ones(4'd8),.player_flash(1'b0),.muzzle(1'b1),
         .boss_active(mode==1),.boss_warning(mode==1),.boss_health(4'd9),
-        .mobs_active(4'b0011),.mobs_fast(4'b0010),.mobs_flash(4'd0),
-        .mobs_x({9'd0,9'd0,9'd119,9'd297}),.mobs_y({9'd0,9'd0,9'd221,9'd169}),
-        .shots_active(12'h003),.shots_x({90'd0,9'd258,9'd243}),.shots_y({90'd0,9'd166,9'd166}),
-        .bolts_active(3'b011),.bolts_x({9'd0,9'd272,9'd272}),.bolts_y({9'd0,9'd179,9'd189}),
+        .mobs_active(4'b0111),.mobs_fast(4'b0010),.mobs_flash(4'd0),
+        .mobs_ranged(4'b0100),.mobs_warning(4'b0110),
+        .mobs_x({10'd0,10'd410,10'd239,10'd417}),.mobs_y({10'd0,10'd154,10'd277,10'd225}),
+        .mobs_pose({3'd0,3'd5,pose,3'd3}),.mobs_left(4'b0101),
+        .spawn_preview(mode==1),.spawn_x(10'd350),.spawn_y(10'd337),
+        .shots_active(12'h003),.shots_x({100'd0,10'd378,10'd363}),.shots_y({100'd0,10'd221,10'd221}),
+        .bolts_active(7'b0001011),.bolts_x({30'd0,10'd407,10'd0,10'd392,10'd392}),
+        .bolts_y({30'd0,10'd175,10'd0,10'd234,10'd244}),
+        .offer_left(3'd0),.offer_center(3'd3),.offer_right(3'd2),
+        .level(4'd2),.experience(4'd2),.experience_goal(4'd5),
         .rgb(rgb)
     );
     integer f, px, py;
+    task check_pixel(input integer col, row, input [11:0] expected);
+        begin
+            @(negedge clk); x=col; y=row;
+            repeat(5) @(negedge clk);
+            if (rgb!==expected) $fatal(1,"Pixel %0d,%0d was %h expected %h",col,row,rgb,expected);
+        end
+    endtask
     task capture(input [255:0] path);
         begin
             f=$fopen(path,"wb");
@@ -26,7 +41,7 @@ module picture_tb;
             for(py=0;py<300;py=py+1) begin
                 for(px=0;px<400;px=px+1) begin
                     @(negedge clk); x=px; y=py;
-                    repeat(3) @(negedge clk);
+                    repeat(5) @(negedge clk);
                     if ((^rgb)===1'bx) $fatal(1,"Unexpected unknown RGB pixels");
                     $fwrite(f,"%c%c%c",{rgb[11:8],rgb[11:8]},{rgb[7:4],rgb[7:4]},{rgb[3:0],rgb[3:0]});
                 end
@@ -37,10 +52,23 @@ module picture_tb;
     initial begin
         capture("../build/sim/title.ppm");
         mode=1;
+        pose=1;
+        check_pixel(230,281,12'hfb6);
+        check_pixel(363,273,12'h8fc);
+        check_pixel(368,268,12'hd9f);
+        check_pixel(364,280,12'hfb6);
         capture("../build/sim/battle.ppm");
+        pose=3;
+        capture("../build/sim/stride.ppm");
+        player_x=619; player_y=430;
+        check_pixel(399,295,12'h687);
+        check_pixel(61,285,12'h8fc);
+        capture("../build/sim/edge.ppm");
         mode=2;
         capture("../build/sim/clear.ppm");
-        $display("PASS title, battle and clear frame captures");
+        mode=4;
+        capture("../build/sim/upgrade.ppm");
+        $display("PASS radar positions, spawn marker, camera boundary and frame captures");
         $finish;
     end
 endmodule

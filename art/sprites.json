@@ -129,6 +129,28 @@
       ".....oSXXSo..oSXXSSo........",
       "....oSXXXSo..oSXXXSSo.......",
       "...oooooooo..ooooooooo......"
+    ],
+    "spitter": [
+      ".......oooo.....",
+      ".....ooabcco....",
+      "....oabbccccoo..",
+      "...oabcckkccbo..",
+      "...oaboggggboo..",
+      "....oabffbbbo...",
+      ".....oaffbbo....",
+      ".....oaffbo.....",
+      "....ooaffboo....",
+      "...oaaSTTTaao...",
+      "..oaabSTUUbbao..",
+      ".oaaabSTTTbbaao.",
+      ".oabbbSTTTbbbao.",
+      "..oaaoSTTSobbo..",
+      "...ooSSTTSSoo...",
+      "....oSSSSSSo....",
+      "....oSSoSSSo....",
+      "....oXXooXXo....",
+      "...oXXXooXXXo...",
+      "..ooooo..ooooo.."
     ]
   }
 }

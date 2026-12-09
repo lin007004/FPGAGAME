@@ -43,7 +43,7 @@ module keyboard_tb;
         begin
             @(negedge clk); pulse_frame=1;
             @(negedge clk); pulse_frame=0;
-            repeat(100) @(negedge clk);
+            repeat(192) @(negedge clk);
         end
     endtask
 
@@ -74,7 +74,13 @@ module keyboard_tb;
         send_byte(8'he0,0); send_byte(8'h75,0); // Up
         send_byte(8'h23,0); // D
         next_frame();
-        if (dut.player_x!==202 || dut.player_y!==167) $fatal(1,"Diagonal keyboard movement");
+        if (dut.player_x!==321 || dut.player_y!==223) $fatal(1,"Diagonal keyboard movement");
+        if (dut.facing!==6) $fatal(1,"Diagonal heading");
+        send_byte(8'h3b,0); // J
+        next_frame();
+        if (dut.facing!==1 || dut.player_x!==322 || dut.player_y!==222)
+            $fatal(1,"Keyboard aim did not remain independent of movement");
+        release_key(8'h3b,0);
         release_key(8'h1d,0);
         if (dut.keyboard_direction!==4'b1001) $fatal(1,"Released W while Up remained held");
         release_key(8'h75,1);
@@ -122,11 +128,17 @@ module keyboard_tb;
 
         board_left=1;
         repeat(5) next_frame();
-        if (dut.player_x>=200) $fatal(1,"Board direction stopped working");
+        if (dut.player_x>=320) $fatal(1,"Board direction stopped working");
         board_left=0;
         board_fire=1;
         repeat(5) next_frame();
         if (live_shots(dut.shots_active)==0) $fatal(1,"Board fire stopped working");
+        dut.game.mode=4; dut.game.offer_center=1;
+        send_byte(8'h1e,0);
+        release_key(8'h1e,0);
+        next_frame();
+        if (dut.mode!==1 || dut.game.haste!==1 || dut.level!==2)
+            $fatal(1,"Short number key did not select the upgrade");
         $display("PASS PS/2 keyboard integration, aliases, multi-key movement, make/break, hold fire, restart, timeout recovery, and board controls");
         $finish;
     end
