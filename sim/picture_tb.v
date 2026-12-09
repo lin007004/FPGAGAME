@@ -13,10 +13,10 @@ module picture_tb;
         .hearts(3'd4),.seconds_tens(4'd2),.seconds_ones(4'd7),
         .score_tens(4'd0),.score_ones(4'd8),.player_flash(1'b0),.muzzle(1'b1),
         .boss_active(mode==1),.boss_warning(mode==1),.boss_health(4'd9),
-        .mobs_active(4'b0111),.mobs_fast(4'b0010),.mobs_flash(4'd0),
-        .mobs_ranged(4'b0100),.mobs_warning(4'b0110),
-        .mobs_x({10'd0,10'd410,10'd239,10'd417}),.mobs_y({10'd0,10'd154,10'd277,10'd225}),
-        .mobs_pose({3'd0,3'd5,pose,3'd3}),.mobs_left(4'b0101),
+        .mobs_active(5'b10111),.mobs_fast(5'b00010),.mobs_flash(5'd0),
+        .mobs_ranged(5'b00100),.mobs_warning(5'b00110),
+        .mobs_x({10'd417,10'd0,10'd410,10'd239,10'd197}),.mobs_y({10'd225,10'd0,10'd154,10'd277,10'd194}),
+        .mobs_pose({3'd5,3'd0,3'd5,pose,3'd3}),.mobs_left(5'b10101),
         .spawn_preview(mode==1),.spawn_x(10'd350),.spawn_y(10'd337),
         .shots_active(12'h003),.shots_x({100'd0,10'd378,10'd363}),.shots_y({100'd0,10'd221,10'd221}),
         .bolts_active(7'b0001011),.bolts_x({30'd0,10'd407,10'd0,10'd392,10'd392}),
@@ -56,6 +56,8 @@ module picture_tb;
         check_pixel(230,281,12'hfb6);
         check_pixel(363,273,12'h8fc);
         check_pixel(368,268,12'hd9f);
+        check_pixel(355,271,12'hf89);
+        check_pixel(369,273,12'hf74);
         check_pixel(364,280,12'hfb6);
         capture("../build/sim/battle.ppm");
         pose=3;

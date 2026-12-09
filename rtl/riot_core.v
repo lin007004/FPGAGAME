@@ -22,18 +22,18 @@ module riot_core #(
     output reg boss_active,
     output wire boss_warning,
     output wire [3:0] boss_health,
-    output reg [3:0] mobs_active,
-    output wire [39:0] mobs_x, mobs_y,
-    output wire [11:0] mobs_pose,
-    output reg [3:0] mobs_left,
+    output reg [4:0] mobs_active,
+    output wire [49:0] mobs_x, mobs_y,
+    output wire [14:0] mobs_pose,
+    output reg [4:0] mobs_left,
     output reg spawn_preview,
     output reg [9:0] spawn_x, spawn_y,
-    output reg [3:0] mobs_fast,
-    output wire [3:0] mobs_flash,
+    output reg [4:0] mobs_fast,
+    output wire [4:0] mobs_flash,
     output reg [11:0] shots_active,
     output wire [119:0] shots_x, shots_y,
-    output reg [3:0] mobs_ranged,
-    output wire [3:0] mobs_warning,
+    output reg [4:0] mobs_ranged,
+    output wire [4:0] mobs_warning,
     output reg [6:0] bolts_active,
     output wire [69:0] bolts_x, bolts_y,
     output reg [2:0] offer_left, offer_center, offer_right,
@@ -61,17 +61,22 @@ module riot_core #(
     localparam integer DASH_TICKS = TICKS_PER_SECOND/8;
     localparam integer BOSS_PERIOD = TICKS_PER_SECOND*3;
     localparam integer WARNING_TICKS = TICKS_PER_SECOND*2/3;
+    localparam integer BOSS_SLOT = 4;
+    localparam integer LAST_NORMAL_SLOT = BOSS_SLOT-1;
+    localparam integer OPENING_WARNING = TICKS_PER_SECOND/3;
+    localparam integer OPENING_PAUSE = TICKS_PER_SECOND/12;
     localparam integer SPAWN_WARNING = TICKS_PER_SECOND*3/4;
-    localparam integer SPAWN_PAUSE = TICKS_PER_SECOND*3/2;
+    localparam integer SPAWN_PAUSE = TICKS_PER_SECOND*3/4;
     localparam integer CAST_POSE = TICKS_PER_SECOND/6;
     reg [5:0] step;
     reg [3:0] slot;
     reg [7:0] tick_count;
     reg [7:0] spawn_wait, boss_wait, grace;
+    reg [1:0] opening_spawns;
     reg [4:0] motion_phase;
     reg [2:0] player_walk_hold;
-    reg [2:0] enemy_walk_hold [0:3];
-    reg [3:0] enemy_strike [0:3];
+    reg [2:0] enemy_walk_hold [0:BOSS_SLOT];
+    reg [3:0] enemy_strike [0:BOSS_SLOT];
     reg [4:0] shot_wait;
     reg [1:0] next_group;
     reg [1:0] launch_index;
@@ -82,14 +87,14 @@ module riot_core #(
     reg [2:0] power, haste, quick;
     reg triple, long_range;
     reg [1:0] slide_axis;
-    reg [7:0] enemy_cooldown [0:3];
-    reg [2:0] enemy_aim [0:3];
+    reg [7:0] enemy_cooldown [0:BOSS_SLOT];
+    reg [2:0] enemy_aim [0:BOSS_SLOT];
     reg [2:0] spawn_kind;
     reg spawn_on_side, spawn_to_right, spawn_to_bottom, spawn_offset_positive;
     reg [9:0] spawn_offset;
-    reg [9:0] enemy_x [0:3], enemy_y [0:3];
-    reg [3:0] enemy_hp [0:3];
-    reg [2:0] enemy_light [0:3];
+    reg [9:0] enemy_x [0:BOSS_SLOT], enemy_y [0:BOSS_SLOT];
+    reg [3:0] enemy_hp [0:BOSS_SLOT];
+    reg [2:0] enemy_light [0:BOSS_SLOT];
     reg [9:0] shot_x [0:11], shot_y [0:11];
     reg [2:0] shot_dir [0:11], shot_damage [0:11];
     reg [5:0] shot_age [0:11];
@@ -98,10 +103,10 @@ module riot_core #(
     reg [2:0] boss_aim;
     reg [9:0] work_x, work_y, next_x, next_y, delta_x, delta_y;
     reg [2:0] work_dir;
-    reg [1:0] target_slot;
+    reg [2:0] target_slot;
     reg target_hit;
     reg [9:0] boss_aim_x, boss_aim_y;
-    reg [9:0] object_delta_x [0:3], object_delta_y [0:3];
+    reg [9:0] object_delta_x [0:BOSS_SLOT], object_delta_y [0:BOSS_SLOT];
     reg [9:0] player_delta_x, player_delta_y;
     reg [9:0] contact_delta_x, contact_delta_y;
     reg [9:0] planned_mob_speed;
@@ -110,12 +115,12 @@ module riot_core #(
 
     assign player_flash = grace != 0 && grace[2];
     assign muzzle = flash_time != 0;
-    assign boss_health = boss_active ? enemy_hp[0] : 4'd0;
+    assign boss_health = boss_active ? enemy_hp[BOSS_SLOT] : 4'd0;
     assign boss_warning = boss_active && boss_wait <= WARNING_TICKS;
     assign player_pose = player_walk_hold!=0 ? {1'b0,motion_phase[4:3]}+3'd1 : 3'd0;
     genvar n;
     generate
-        for (n=0; n<4; n=n+1) begin: gen_mobs
+        for (n=0; n<=BOSS_SLOT; n=n+1) begin: gen_mobs
             wire [1:0] stride = motion_phase[4:3] ^ n;
             wire lunging = mobs_fast[n] && enemy_cooldown[n]<=DASH_TICKS;
             assign mobs_x[n*10+:10] = enemy_x[n];
@@ -126,7 +131,7 @@ module riot_core #(
                  (mobs_fast[n] && enemy_cooldown[n] <= RANGED_WARNING &&
                   enemy_cooldown[n] > DASH_TICKS));
             assign mobs_pose[n*3+:3] = lunging || enemy_strike[n]>CAST_POSE/2 ? 3'd6 :
-                (mobs_warning[n] || (n==0 && boss_warning)) ? 3'd5 :
+                (mobs_warning[n] || (n==BOSS_SLOT && boss_warning)) ? 3'd5 :
                 enemy_strike[n]!=0 ? 3'd7 :
                 enemy_walk_hold[n]!=0 ? {1'b0,stride}+3'd1 : 3'd0;
         end
@@ -192,7 +197,7 @@ module riot_core #(
         end
     endfunction
 
-    wire [1:0] mob_slot = slot[1:0];
+    wire [2:0] mob_slot = slot[2:0];
     wire [2:0] bolt_slot = slot[2:0];
     wire move_right = held[0] && !held[1], move_left = held[1] && !held[0];
     wire move_down = held[2] && !held[3], move_up = held[3] && !held[2];
@@ -203,14 +208,14 @@ module riot_core #(
         (quick==1 && motion_phase[1:0]==0) || (quick==2 && !motion_phase[0]) :
         !motion_phase[0] || (quick!=0 && (quick==2 || !motion_phase[1]));
     wire [9:0] player_speed = extra_player_step ? 10'd2 : 10'd1;
-    wire active_boss = boss_active && mob_slot==0;
+    wire active_boss = boss_active && mob_slot==BOSS_SLOT;
     wire dashing = mobs_fast[mob_slot] && enemy_cooldown[mob_slot] <= DASH_TICKS;
     wire [2:0] dash_direction = enemy_aim[mob_slot];
     wire [3:0] dash_axes = direction_axes(dash_direction);
     wire [3:0] route_axes = dashing ? dash_axes :
         slide_axis==1 ? chase_axes & 4'b0011 : slide_axis==2 ? chase_axes & 4'b1100 : chase_axes;
     wire route_diagonal = (|route_axes[1:0]) && (|route_axes[3:2]);
-    wire [1:0] mob_phase = motion_phase[1:0] ^ mob_slot;
+    wire [1:0] mob_phase = motion_phase[1:0] ^ mob_slot[1:0];
     wire [9:0] mob_speed = dashing ? ((route_diagonal && mob_phase[0]) ? 10'd1 : 10'd2) :
         mobs_fast[mob_slot] ? {9'd0,!(route_diagonal && mob_phase==0)} :
         {9'd0,mob_phase[0] || (!route_diagonal && !mobs_ranged[mob_slot] && mob_phase==2)};
@@ -218,7 +223,7 @@ module riot_core #(
     wire [3:0] facing_axes = direction_axes(facing);
     wire [3:0] projectile_axes = direction_axes(work_dir);
     wire [3:0] boss_axes = direction_axes(boss_aim);
-    wire [2:0] bolt_origin = {1'b0,mob_slot} + 3'd3;
+    wire [2:0] bolt_origin = mob_slot + 3'd3;
     wire [3:0] group_base = {2'd0,next_group} + {1'b0,next_group,1'b0};
     wire [3:0] firing_slot = group_base + launch_index;
     wire [9:0] shot_speed = work_dir[2] ? 10'd5 : 10'd7;
@@ -240,6 +245,8 @@ module riot_core #(
     wire moving_mob = !(active_boss && boss_warning) &&
                       !ranged_in_position && !mobs_warning[mob_slot];
     wire boss_due = !boss_active && seconds_tens==3 && seconds_ones==0;
+    wire spawn_fast = spawn_kind[2:1]==2'b00;
+    wire spawn_ranged = spawn_kind[2] && spawn_kind[1:0]!=0;
     wire [9:0] spawn_side_x = advance(player_x,MIN_X,MAX_X,168,spawn_to_right,!spawn_to_right);
     wire [9:0] spawn_side_y = advance(player_y,MIN_Y,MAX_Y,113,spawn_to_bottom,!spawn_to_bottom);
     function within_reach;
@@ -258,17 +265,18 @@ module riot_core #(
         player_delta_y <= next_y-player_y;
         contact_delta_x <= work_x-player_x;
         contact_delta_y <= work_y-player_y;
-        for (integer i=0; i<4; i=i+1) begin
+        for (integer i=0; i<=BOSS_SLOT; i=i+1) begin
             object_delta_x[i] <= next_x-enemy_x[i];
             object_delta_y[i] <= next_y-enemy_y[i];
         end
     end
     wire player_candidate = step==PLAYER_COMMIT;
-    wire boss_candidate = step==MOB_COMMIT && active_boss;
+    wire boss_candidate = (step==MOB_COMMIT && active_boss) ||
+                          (step==SPAWN_CHECK && mob_slot==BOSS_SLOT);
     wire check_player = !player_candidate;
-    wire [3:0] blocked_by_enemy;
-    generate for(n=0;n<4;n=n+1) begin: separation
-        wire large_spacing = boss_candidate || (boss_active && n==0);
+    wire [4:0] blocked_by_enemy;
+    generate for(n=0;n<=BOSS_SLOT;n=n+1) begin: separation
+        wire large_spacing = boss_candidate || (n==BOSS_SLOT);
         wire [9:0] dx=object_delta_x[n], dy=object_delta_y[n];
         wire blocks_player = large_spacing ? within_reach(dx,25) && within_reach(dy,27) :
                                               within_reach(dx,19) && within_reach(dy,21);
@@ -286,18 +294,18 @@ module riot_core #(
         within_reach(contact_delta_x,21) && within_reach(contact_delta_y,23);
 
     reg hit;
-    reg [1:0] hit_slot;
+    reg [2:0] hit_slot;
     integer k;
     always @* begin
         hit = 0;
         hit_slot = 0;
-        for (integer i=0; i<4; i=i+1) begin
+        for (integer i=0; i<=BOSS_SLOT; i=i+1) begin
             if (mobs_active[i] &&
-                (boss_active && i==0 ?
+                (i==BOSS_SLOT ?
                     within_reach(object_delta_x[i],13) && within_reach(object_delta_y[i],13) :
                     within_reach(object_delta_x[i],8) && within_reach(object_delta_y[i],9))) begin
                 hit = 1;
-                hit_slot = i[1:0];
+                hit_slot = i[2:0];
             end
         end
     end
@@ -348,6 +356,7 @@ module riot_core #(
             motion_phase <= 0;
             player_walk_hold <= 0;
             spawn_wait <= 0;
+            opening_spawns <= 0;
             spawn_preview <= 0;
             spawn_x <= 0; spawn_y <= 0;
             boss_wait <= 0;
@@ -366,7 +375,7 @@ module riot_core #(
             mobs_left <= 0;
             shots_active <= 0;
             bolts_active <= 0;
-            for (k=0; k<4; k=k+1) begin
+            for (k=0; k<=BOSS_SLOT; k=k+1) begin
                 enemy_x[k] <= 0; enemy_y[k] <= 0;
                 enemy_hp[k] <= 0; enemy_light[k] <= 0;
                 enemy_cooldown[k] <= 0; enemy_aim[k] <= 0;
@@ -409,7 +418,8 @@ module riot_core #(
                             seconds_tens <= 6; seconds_ones <= 0;
                             tick_count <= 0;
                             motion_phase <= 0; player_walk_hold <= 0;
-                            spawn_wait <= TICKS_PER_SECOND;
+                            spawn_wait <= 0;
+                            opening_spawns <= 2;
                             spawn_preview <= 0;
                             boss_wait <= BOSS_PERIOD;
                             grace <= 0; shot_wait <= 0; flash_time <= 0;
@@ -506,7 +516,7 @@ module riot_core #(
                             boss_aim <= toward_player;
                             boss_aim_x <= work_x;
                             boss_aim_y <= work_y;
-                            mobs_left[0] <= player_x<work_x;
+                            mobs_left[BOSS_SLOT] <= player_x<work_x;
                         end
                     end
                     slide_axis <= 0;
@@ -535,50 +545,44 @@ module riot_core #(
                         !dashing && (|chase_axes[1:0]) && (|chase_axes[3:2])) begin
                         slide_axis <= slide_axis+1'b1;
                         step <= MOB_PLAN;
-                    end else if (slot == 3) begin slot <= 0; step <= SPAWN; end
+                    end else if (slot == BOSS_SLOT) begin slot <= 0; step <= SPAWN; end
                     else begin slot <= slot+1'b1; step <= MOBS; end
                 end
                 SPAWN: begin
-                    if (boss_due || (spawn_wait==0 &&
-                        (spawn_preview || (!mobs_active[mob_slot] && (!boss_active || slot!=0))))) begin
-                        if (spawn_preview && !boss_due) begin
-                            if (!mobs_active[mob_slot] && (!boss_active || slot!=0)) begin
-                                next_x <= spawn_x;
-                                next_y <= spawn_y;
-                                step <= SPAWN_TEST;
-                            end else if (slot==3) begin
-                                spawn_preview <= 0;
-                                spawn_wait <= SPAWN_PAUSE;
-                                slot <= 0;
-                                step <= SHOTS;
-                            end else slot <= slot+1'b1;
+                    if (boss_due) begin
+                        spawn_to_right <= player_x < 320;
+                        step <= SPAWN_PLAN;
+                    end else if (spawn_wait==0 && !mobs_active[mob_slot]) begin
+                        if (spawn_preview) begin
+                            next_x <= spawn_x;
+                            next_y <= spawn_y;
+                            step <= SPAWN_TEST;
                         end else begin
-                            spawn_on_side <= boss_due || rng[0];
+                            // Open from two different sides with a chaser and then a charger.
+                            spawn_on_side <= opening_spawns!=0 ? opening_spawns==2 : rng[0];
                             spawn_to_right <= player_x < 320;
                             spawn_to_bottom <= player_y < 224;
                             spawn_offset_positive <= rng[1];
                             spawn_offset <= {4'd0,rng[7:2]};
-                            spawn_kind <= rng[10:8];
+                            spawn_kind <= opening_spawns==2 ? 3'd2 :
+                                          opening_spawns==1 ? 3'd0 : rng[10:8];
                             step <= SPAWN_PLAN;
                         end
-                    end else if (slot == 3) begin
+                    end else if (spawn_wait!=0 || slot==LAST_NORMAL_SLOT) begin
+                        if (spawn_wait==0 && spawn_preview) begin
+                            spawn_preview <= 0;
+                            spawn_wait <= SPAWN_PAUSE;
+                        end
                         slot <= 0;
                         step <= SHOTS;
-                    end else slot <= slot + 1'b1;
+                    end else slot <= slot+1'b1;
                 end
                 SPAWN_PLAN: begin
                     if (boss_due) begin
-                        boss_active <= 1;
-                        boss_wait <= BOSS_PERIOD;
-                        mobs_active <= 4'b0001;
-                        mobs_fast <= 0; mobs_ranged <= 0;
-                        mobs_left[0] <= spawn_to_right;
-                        enemy_x[0] <= spawn_side_x;
-                        enemy_y[0] <= player_y;
-                        enemy_hp[0] <= 12;
-                        enemy_light[0] <= 0; enemy_walk_hold[0] <= 0; enemy_strike[0] <= 0;
-                        spawn_preview <= 0;
-                        spawn_wait <= TICKS_PER_SECOND*2;
+                        next_x <= spawn_side_x;
+                        next_y <= {1'b0,player_y[8:6],6'd32};
+                        slot <= BOSS_SLOT;
+                        step <= SPAWN_TEST;
                     end else begin
                         spawn_x <= spawn_on_side ? spawn_side_x :
                             advance(player_x,MIN_X,MAX_X,spawn_offset,spawn_offset_positive,!spawn_offset_positive);
@@ -586,31 +590,43 @@ module riot_core #(
                             advance(player_y,MIN_Y,MAX_Y,spawn_offset,spawn_offset_positive,!spawn_offset_positive) :
                             spawn_side_y;
                         spawn_preview <= 1;
-                        spawn_wait <= SPAWN_WARNING;
+                        spawn_wait <= opening_spawns!=0 ? OPENING_WARNING : SPAWN_WARNING;
+                        slot <= 0;
+                        step <= SHOTS;
                     end
-                    slot <= 0;
-                    step <= SHOTS;
                 end
                 SPAWN_TEST: step <= SPAWN_CHECK;
                 SPAWN_CHECK: begin
-                    if (!blocked) begin
-                        enemy_x[mob_slot] <= next_x;
-                        enemy_y[mob_slot] <= next_y;
-                        enemy_hp[mob_slot] <= spawn_kind[2:1]==0 ? 1 :
-                                              spawn_kind[2] ? 2 : 3;
-                        enemy_light[mob_slot] <= 0;
-                        enemy_walk_hold[mob_slot] <= 0; enemy_strike[mob_slot] <= 0;
-                        enemy_cooldown[mob_slot] <= RANGED_PERIOD - {3'd0,rng[15:11]};
-                        enemy_aim[mob_slot] <= 0;
-                        mobs_left[mob_slot] <= player_x < next_x;
-                        mobs_fast[mob_slot] <= spawn_kind[2:1]==2'b00;
-                        mobs_ranged[mob_slot] <= spawn_kind[2] && spawn_kind[1:0]!=0;
-                        mobs_active[mob_slot] <= 1;
-                        spawn_wait <= (boss_active ? 2*TICKS_PER_SECOND : SPAWN_PAUSE) + {4'd0,rng[7:4]};
-                    end else spawn_wait <= 12;
-                    spawn_preview <= 0;
-                    slot <= 0;
-                    step <= SHOTS;
+                    if (mob_slot==BOSS_SLOT && blocked) begin
+                        // Centers are 64 pixels apart, so each normal enemy can block at most one.
+                        next_y <= next_y==416 ? 10'd32 : next_y+10'd64;
+                        step <= SPAWN_TEST;
+                    end else begin
+                        if (!blocked) begin
+                            enemy_x[mob_slot] <= next_x;
+                            enemy_y[mob_slot] <= next_y;
+                            enemy_light[mob_slot] <= 0;
+                            enemy_walk_hold[mob_slot] <= 0; enemy_strike[mob_slot] <= 0;
+                            mobs_left[mob_slot] <= player_x < next_x;
+                            mobs_active[mob_slot] <= 1;
+                            if (mob_slot==BOSS_SLOT) begin
+                                enemy_hp[BOSS_SLOT] <= 12;
+                                boss_active <= 1;
+                                boss_wait <= BOSS_PERIOD;
+                            end else begin
+                                enemy_hp[mob_slot] <= spawn_fast ? 4'd3 : spawn_ranged ? 4'd4 : 4'd5;
+                                enemy_cooldown[mob_slot] <= RANGED_PERIOD - {3'd0,rng[15:11]};
+                                enemy_aim[mob_slot] <= 0;
+                                mobs_fast[mob_slot] <= spawn_fast;
+                                mobs_ranged[mob_slot] <= spawn_ranged;
+                                if (opening_spawns!=0) opening_spawns <= opening_spawns-1'b1;
+                                spawn_wait <= opening_spawns==2 ? OPENING_PAUSE : SPAWN_PAUSE + {4'd0,rng[7:4]};
+                            end
+                        end else spawn_wait <= 12;
+                        if (mob_slot!=BOSS_SLOT) spawn_preview <= 0;
+                        slot <= 0;
+                        step <= SHOTS;
+                    end
                 end
                 SHOTS: begin
                     work_x <= shot_x[slot]; work_y <= shot_y[slot]; work_dir <= shot_dir[slot];
@@ -634,7 +650,7 @@ module riot_core #(
                                 mobs_active[target_slot] <= 0;
                                 enemy_hp[target_slot] <= 0;
                                 add_point();
-                                if (boss_active && target_slot == 0) begin
+                                if (target_slot == BOSS_SLOT) begin
                                     boss_active <= 0;
                                     bolts_active <= 0;
                                     mode <= CLEAR;
@@ -652,7 +668,7 @@ module riot_core #(
                     end
                     if (slot == 11) begin slot <= 0; launch_index <= 0; step <= FIRE_PLAYER; end
                     else begin slot <= slot + 1'b1; step <= SHOTS; end
-                    if (shots_active[slot] && target_hit && boss_active && target_slot==0 && enemy_hp[0]<=shot_damage[slot])
+                    if (shots_active[slot] && target_hit && target_slot==BOSS_SLOT && enemy_hp[BOSS_SLOT]<=shot_damage[slot])
                         step <= WAIT_FRAME;
                 end
                 FIRE_PLAYER: begin
@@ -710,7 +726,7 @@ module riot_core #(
                         end
                         bolts_active[2:0] <= 3'b111;
                         boss_wait <= BOSS_PERIOD;
-                        enemy_strike[0] <= CAST_POSE;
+                        enemy_strike[BOSS_SLOT] <= CAST_POSE;
                     end
                     slot <= 0;
                     step <= ENEMY_FIRE;
@@ -724,7 +740,7 @@ module riot_core #(
                         enemy_cooldown[mob_slot] <= RANGED_PERIOD;
                         enemy_strike[mob_slot] <= CAST_POSE;
                     end
-                    if (slot==3) begin slot <= 0; step <= CONTACT; end
+                    if (slot==LAST_NORMAL_SLOT) begin slot <= 0; step <= CONTACT; end
                     else slot <= slot+1'b1;
                 end
                 CONTACT: begin
@@ -741,7 +757,7 @@ module riot_core #(
                             mobs_left[mob_slot] <= player_x<work_x;
                         end
                     end
-                    if (slot == 3) step <= FINISH_FRAME;
+                    if (slot == BOSS_SLOT) step <= FINISH_FRAME;
                     else begin slot <= slot + 1'b1; step <= CONTACT; end
                 end
                 FINISH_FRAME: begin

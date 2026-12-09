@@ -6,11 +6,12 @@ module core_tb;
     wire [2:0] mode,facing;
     wire [9:0] player_x,player_y,spawn_x,spawn_y;
     wire [2:0] player_pose;
-    wire [11:0] mobs_pose;
+    wire [14:0] mobs_pose;
     wire spawn_preview;
     wire [2:0] hearts;
     wire [3:0] seconds_tens,seconds_ones,score_tens,score_ones,boss_health;
-    wire [3:0] mobs_active,mobs_warning,level;
+    wire [4:0] mobs_active,mobs_warning;
+    wire [3:0] level;
     wire [11:0] shots_active;
     wire [6:0] bolts_active;
     wire boss_active,boss_warning;
@@ -79,6 +80,7 @@ module core_tb;
         walk_pose=player_pose;
         repeat (7) step_frame();
         if (player_pose==walk_pose || player_x!==332) $fatal(1,"Walk cadence and animation");
+        dut.spawn_wait=250;
         repeat (202) step_frame();
         if (player_x!==623) $fatal(1,"Player could not reach the new east boundary");
         buttons=0;
@@ -86,20 +88,23 @@ module core_tb;
         if (player_pose!==0) $fatal(1,"Player walk did not settle back into idle");
 
         clean_start();
-        repeat (23) step_frame();
-        if (spawn_preview || mobs_active!=0) $fatal(1,"Enemy arrived before opening delay");
         step_frame();
-        if (!spawn_preview || mobs_active!=0) $fatal(1,"No warning before the first enemy");
+        if (!spawn_preview || mobs_active!=0) $fatal(1,"No warning on the first combat frame");
         arrival_x=spawn_x; arrival_y=spawn_y;
-        repeat (17) step_frame();
+        repeat (7) step_frame();
         if (!spawn_preview || mobs_active!=0 || spawn_x!=arrival_x || spawn_y!=arrival_y)
             $fatal(1,"Spawn warning moved or expired early");
         step_frame();
-        if (spawn_preview || mobs_active!==4'b0001 || dut.enemy_x[0]!=arrival_x || dut.enemy_y[0]!=arrival_y)
-            $fatal(1,"First enemy did not appear at its marked spot");
-        repeat(30) step_frame();
-        if (spawn_preview || mobs_active!==4'b0001 || mobs_pose[2:0]==0)
-            $fatal(1,"Inter-spawn delay or enemy walk state");
+        if (spawn_preview || mobs_active!==5'b00001 || dut.enemy_x[0]!=arrival_x || dut.enemy_y[0]!=arrival_y ||
+            dut.enemy_hp[0]!==5 || dut.mobs_fast[0] || dut.mobs_ranged[0])
+            $fatal(1,"Opening chaser did not appear at its marked spot with five HP");
+        // Hit the chaser once with an unupgraded shot in the live opening.
+        dut.shots_active=1; dut.shot_x[0]=dut.enemy_x[0]-7; dut.shot_y[0]=dut.enemy_y[0];
+        dut.shot_dir[0]=0; dut.shot_damage[0]=1; dut.shot_age[0]=10;
+        repeat (10) step_frame();
+        if (spawn_preview || mobs_active!==5'b00011 || mobs_pose[2:0]==0 ||
+            dut.enemy_hp[0]!==4 || dut.enemy_hp[1]!==3 || !dut.mobs_fast[1] || hearts!==5)
+            $fatal(1,"Opening enemies were too slow to appear or had incorrect health");
 
         // Set up a small encounter, then apply real shot and contact updates.
         clean_start();
@@ -155,11 +160,31 @@ module core_tb;
         step_frame();
         if (player_x<=320) $fatal(1,"Gameplay did not resume");
 
-        // Reserve the first mob for the boss and run the warning-to-shot sequence.
+        // Fill the ordinary slots, including the Boss's preferred entry point.
         clean_start();
         dut.seconds_tens=3; dut.seconds_ones=0;
+        dut.mobs_active=5'b01111; dut.mobs_fast=5'b00100; dut.mobs_ranged=5'b01000;
+        dut.enemy_x[0]=152; dut.enemy_y[0]=224; dut.enemy_hp[0]=5;
+        dut.enemy_x[1]=152; dut.enemy_y[1]=288; dut.enemy_hp[1]=2;
+        dut.enemy_x[2]=152; dut.enemy_y[2]=352; dut.enemy_hp[2]=3; dut.enemy_cooldown[2]=72;
+        dut.enemy_x[3]=390; dut.enemy_y[3]=224; dut.enemy_hp[3]=4; dut.enemy_cooldown[3]=1;
+        dut.enemy_aim[3]=1;
+        dut.spawn_preview=1; dut.spawn_x=480; dut.spawn_y=224; dut.spawn_wait=6;
+        dut.spawn_kind=5;
         step_frame();
-        if (!boss_active || boss_health!==12) $fatal(1,"Boss did not enter at 30 seconds");
+        if (!boss_active || boss_health!==12 || mobs_active!==5'b11111)
+            $fatal(1,"Boss did not enter alongside all four ordinary enemies");
+        if (dut.enemy_x[4]!==152 || dut.enemy_y[4]!==416 || dut.enemy_hp[0]!==5 || dut.enemy_hp[1]!==2 ||
+            dut.enemy_hp[2]!==3 || dut.enemy_hp[3]!==4 || dut.mobs_fast!==5'b00100 || dut.mobs_ranged!==5'b01000)
+            $fatal(1,"Boss spawn overlapped or changed the ordinary enemies");
+        if (!spawn_preview || dut.spawn_kind!==5 || spawn_x!==480 || spawn_y!==224 || !bolts_active[6])
+            $fatal(1,"Boss entry interrupted an ordinary spawn or ranged attack");
+        // Free an ordinary slot while the marked enemy is still incoming.
+        dut.mobs_active[1]=0;
+        repeat (5) step_frame();
+        if (mobs_active!==5'b11111 || dut.enemy_x[1]!==480 || dut.enemy_y[1]!==224 ||
+            dut.enemy_hp[1]!==4 || !dut.mobs_ranged[1] || spawn_preview)
+            $fatal(1,"Ordinary reinforcements did not continue during the boss fight");
         seen_warning=0; seen_bolts=0;
         repeat(75) begin
             step_frame();
@@ -170,8 +195,8 @@ module core_tb;
             end
         end
         if (!seen_bolts) $fatal(1,"Boss did not fire");
-        dut.enemy_hp[0]=1; dut.enemy_x[0]=player_x+29; dut.enemy_y[0]=player_y;
-        dut.mobs_active=4'b0001;
+        dut.enemy_hp[4]=1; dut.enemy_x[4]=player_x+29; dut.enemy_y[4]=player_y;
+        dut.mobs_active=5'b10000;
         fire=1;
         repeat(7) step_frame();
         if (mode!==2 || boss_active!==0 || score_ones!==1 || bolts_active!==0)

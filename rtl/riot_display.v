@@ -9,12 +9,13 @@ module riot_display (
     input wire [2:0] hearts,
     input wire [3:0] seconds_tens,seconds_ones,score_tens,score_ones,
     input wire player_flash,muzzle,boss_active,boss_warning,
-    input wire [3:0] boss_health,mobs_active,mobs_fast,mobs_flash,
-    input wire [3:0] mobs_ranged,mobs_warning, level,experience,experience_goal,
+    input wire [3:0] boss_health,level,experience,experience_goal,
+    input wire [4:0] mobs_active,mobs_fast,mobs_flash,
+    input wire [4:0] mobs_ranged,mobs_warning,
     input wire [2:0] offer_left,offer_center,offer_right,
-    input wire [39:0] mobs_x,mobs_y,
-    input wire [11:0] mobs_pose,
-    input wire [3:0] mobs_left,
+    input wire [49:0] mobs_x,mobs_y,
+    input wire [14:0] mobs_pose,
+    input wire [4:0] mobs_left,
     input wire spawn_preview,
     input wire [9:0] spawn_x,spawn_y,
     input wire [11:0] shots_active,
@@ -28,6 +29,8 @@ module riot_display (
     // Sprite frames store RGB444 plus an explicit opacity bit.
     reg [12:0] sprites [0:49151];
     initial $readmemh("sprites.mem", sprites);
+    localparam integer BOSS_SLOT = 4;
+    localparam integer PLAYER_RADAR_SLOT = BOSS_SLOT+1;
     localparam [9:0] FIELD_W=640, FIELD_H=448;
 
     // The camera is centered on the player until it meets a map boundary.
@@ -61,18 +64,18 @@ module riot_display (
     wire arena = y>=36;
     wire [9:0] px = wx + 10'd16 - player_x;
     wire [9:0] py = wy + 10'd16 - player_y;
-    wire [3:0] mob_box;
-    wire [3:0] mob_in_shape;
-    wire [19:0] local_x, local_y;
+    wire [4:0] mob_box;
+    wire [4:0] mob_in_shape;
+    wire [24:0] local_x, local_y;
     wire [11:0] shot_pixel;
     wire [6:0] bolt_pixel;
-    wire [3:0] warning_pixel;
-    wire [4:0] radar_pixel;
+    wire [4:0] warning_pixel;
+    wire [5:0] radar_pixel;
     // Both positions share the same low six bits, so the radar dots use
     // one coordinate calculation whether the panel is on the right or left.
     wire radar_on_left=player_x>=556 && player_y>=392;
     genvar i;
-    generate for (i=0;i<4;i=i+1) begin: boxes
+    generate for (i=0;i<=BOSS_SLOT;i=i+1) begin: boxes
         reg [9:0] dx,dy;
         always @(posedge clk) begin
             dx<=world_x+10'd16-mobs_x[10*i+:10];
@@ -104,10 +107,10 @@ module riot_display (
         assign bolt_pixel[i]=bolts_active[i] && dx<8 && dy<8 &&
                               (dx>=2 && dx<6 || dy>=2 && dy<6);
     end
-    for (i=0;i<5;i=i+1) begin: radar
+    for (i=0;i<=PLAYER_RADAR_SLOT;i=i+1) begin: radar
         wire [9:0] entity_x,entity_y;
         wire active;
-        if (i==4) begin
+        if (i==PLAYER_RADAR_SLOT) begin
             assign entity_x=player_x;
             assign entity_y=player_y;
             assign active=1'b1;
@@ -139,7 +142,7 @@ module riot_display (
          (incoming_dx==14 && incoming_dy>=9 && incoming_dy<=19) ||
          (incoming_dy==14 && incoming_dx>=9 && incoming_dx<=19));
     wire radar_incoming=spawn_preview && radar_spawn_dx<3 && radar_spawn_dy<3;
-    wire [3:0] radar_hostile=radar_pixel[3:0];
+    wire [4:0] radar_hostile=radar_pixel[BOSS_SLOT:0];
     // One radar pixel per 16 world units. Move the panel clear of the player.
     wire radar_window=y>=257 && y<290 &&
         (radar_on_left ? (x>=21 && x<66) : (x>=341 && x<386));
@@ -151,13 +154,13 @@ module riot_display (
         use_sprite=0;
         white_sprite=0;
         if (mode==1 && arena) begin
-            for (integer j=3;j>=0;j=j-1) begin
-                if (mob_box[j] && (mob_in_shape[j] || (boss_active && j==0))) begin
-                    address={boss_active && j==0 ? 3'd3 : mobs_ranged[j] ? 3'd4 : mobs_fast[j] ? 3'd2 : 3'd1,
+            for (integer j=0;j<=BOSS_SLOT;j=j+1) begin
+                if (mob_box[j] && (mob_in_shape[j] || j==BOSS_SLOT)) begin
+                    address={j==BOSS_SLOT ? 3'd3 : mobs_ranged[j] ? 3'd4 : mobs_fast[j] ? 3'd2 : 3'd1,
                         mobs_pose[j*3+:3],
                         local_y[j*5+:5],local_x[j*5+:5]};
                     use_sprite=1;
-                    white_sprite=mobs_flash[j] || (boss_active && j==0 && boss_warning && x[1]);
+                    white_sprite=mobs_flash[j] || (j==BOSS_SLOT && boss_warning && x[1]);
                 end
             end
         end
@@ -379,8 +382,8 @@ module riot_display (
                 if (radar_incoming) overlay=12'hfb6;
                 if (|radar_hostile) overlay=12'hf89;
                 if (|(radar_hostile & mobs_ranged)) overlay=12'hd9f;
-                if (radar_hostile[0] && boss_active) overlay=12'hf74;
-                if (radar_pixel[4]) overlay=12'h8fc;
+                if (radar_hostile[BOSS_SLOT]) overlay=12'hf74;
+                if (radar_pixel[PLAYER_RADAR_SLOT]) overlay=12'h8fc;
             end
         end
     end

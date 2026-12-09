@@ -27,13 +27,14 @@ module nexys_riot (
     wire [2:0] hearts;
     wire [9:0] player_x,player_y,spawn_x,spawn_y;
     wire [2:0] player_pose;
-    wire [11:0] mobs_pose;
-    wire [3:0] mobs_left;
+    wire [14:0] mobs_pose;
+    wire [4:0] mobs_left;
     wire spawn_preview;
     wire [3:0] seconds_tens,seconds_ones,score_tens,score_ones;
     wire player_flash,muzzle,boss_active,boss_warning;
-    wire [3:0] boss_health,mobs_active,mobs_fast,mobs_flash,mobs_ranged,mobs_warning;
-    wire [39:0] mobs_x,mobs_y;
+    wire [3:0] boss_health;
+    wire [4:0] mobs_active,mobs_fast,mobs_flash,mobs_ranged,mobs_warning;
+    wire [49:0] mobs_x,mobs_y;
     wire [11:0] shots_active;
     wire [119:0] shots_x,shots_y;
     wire [6:0] bolts_active;
